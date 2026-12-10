@@ -98,6 +98,26 @@ fi
 # Regression matrix: hooks/scripts/tests/pre-bash-guard.test.sh (run in ci.yml).
 # .env.example / .env.jinja are legitimately referenced — scrub them first.
 SCRUBBED=$(echo "$COMMAND" | sed 's/\.env\.example//g; s/\.env\.jinja//g')
+# A QUOTED heredoc written to a file by cat/tee is FILE CONTENT, not paths the command opens:
+# `cat > useForm.ts <<'EOF'` followed by `issue.key`, `e.key === 'Enter'` or `cfg.pem` is
+# TypeScript, yet the extension rule below read it as a `.key` file and refused the write.
+# Blank the body, and only the body: the `cat > <target> <<'EOF'` line stays checked, so a
+# heredoc INTO `server.key` still blocks. Only quoted delimiters ('EOF' / "EOF") qualify —
+# an unquoted heredoc expands `$(cat server.key)`, so its body stays checked. Only when the
+# simple command that owns the heredoc is cat/tee, and nothing follows the delimiter on that
+# line — `bash <<'EOF'`, `cat <<'EOF' | sh` and `cat > x <<'EOF' && bash x` EXECUTE the body.
+SCRUBBED=$(printf '%s\n' "$SCRUBBED" | awk '
+  skip { t = $0; if (strip) sub(/^\t+/, "", t); if (t == delim) { skip = 0; print } next }
+  match($0, /<<-?[[:space:]]*(\047[A-Za-z_][A-Za-z0-9_]*\047|"[A-Za-z_][A-Za-z0-9_]*")/) {
+    pre = substr($0, 1, RSTART - 1); h = substr($0, RSTART, RLENGTH)
+    post = substr($0, RSTART + RLENGTH)
+    n = split(pre, seg, /[|;&]/); owner = seg[n]
+    if (owner ~ /^[[:space:]]*(cat|tee)([[:space:]]|$)/ && post !~ /[|;&<`$(]/) {
+      strip = (h ~ /^<<-/); sub(/^<<-?[[:space:]]*/, "", h)
+      delim = substr(h, 2, length(h) - 2); skip = 1
+    }
+  }
+  { print }')
 # A jq/yq FILTER is field paths, not file paths: `.env//{}`, `[.key, .value]` and
 # `.projects[$p].env` name JSON keys and open nothing, yet they blocked a whole /doctor run.
 # Blank the filter — the first positional argument after jq/yq/gojq, quoted or not — and

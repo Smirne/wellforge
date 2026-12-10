@@ -195,5 +195,43 @@ done
 printf '{"tool_name":"Read","tool_input":{}}' | env -u WELLFORGE_ALLOW_DEGRADED WELLFORGE_UNATTENDED=1 bash "$HOOK" >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && pass=$((pass + 1)) || { fail=$((fail + 1)); echo "  FAIL  other tool without command should exit 0 (got $rc)"; }
 
+# ── quoted heredoc written to a file: the body is content, not paths ───────────
+# A TypeScript hook with `issue.key` / `e.key` was refused as a `.key` file (2.66.0).
+run_case ALLOW "cat > src/useForm.ts <<'EOF'
+const k = issue.key
+EOF"
+run_case ALLOW "cat > src/Combo.tsx <<\"EOF\"
+if (e.key === 'Enter') select(c)
+EOF"
+run_case ALLOW "mkdir -p src && cat > src/a.ts <<'EOF'
+items.map((i) => <li key={i.key}>{i.label}</li>)
+EOF
+pnpm lint"
+run_case ALLOW "tee src/cfg.py <<-'EOF'
+	print(cfg.pem)
+	EOF"
+# ...but the target line is still checked, and so is anything after the delimiter
+run_case BLOCK "cat > deploy.key <<'EOF'
+x
+EOF"
+run_case BLOCK "cat > a.ts <<'EOF'
+x
+EOF
+cat server.key"
+# unquoted heredoc expands $(...): body stays checked
+run_case BLOCK "cat > a.txt <<EOF
+\$(cat server.key)
+EOF"
+# a heredoc the shell EXECUTES: body stays checked
+run_case BLOCK "bash <<'EOF'
+cat server.key
+EOF"
+run_case BLOCK "cat <<'EOF' | sh
+cat server.key
+EOF"
+run_case BLOCK "cat > run.sh <<'EOF' && bash run.sh
+cat server.key
+EOF"
+
 printf '\npre-bash-guard: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
