@@ -179,7 +179,10 @@ The limits are documented in `pre-bash-guard.sh`'s own header and are real: the 
 **command text**, so they approximate "touches a secret" and can be both too tight and too
 loose. `.env.ci` and `.env.local` still block even when harmless; `production.env` no longer
 blocks; metadata-only queries like `git check-ignore` are deliberately carved out, and that
-carve-out applies only to a single simple command with no separator or substitution. Real
+carve-out applies only to a single simple command with no separator or substitution. The body
+of a quoted heredoc that `cat`/`tee` writes to a file is not checked either: it is file
+content (`issue.key` in TypeScript), not a path. The target line, an unquoted heredoc and a
+heredoc a shell executes are still checked. Real
 secret *content* is backstopped elsewhere — a betterleaks pre-commit hook and the security-floor
 CI gate — because a text matcher on a command line was never going to be the last line.
 
